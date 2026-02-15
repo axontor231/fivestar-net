@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Five Star WiFi | Secure Admin Panel</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-database-compat.js"></script>
+
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;800&display=swap" rel="stylesheet">
+
+<style>
+:root { --bg: #030a08; --card: #0a1a15; --accent: #10b981; --paid: #34d399; --due: #fb7185; --text: #f0fdf4; --muted: #94a3b8; --border: rgba(16, 185, 129, 0.15); }
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body { font-family: 'Plus Jakarta Sans', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+
+/* --- LOGIN SCREEN --- */
+#authContainer { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; z-index: 9999; }
+.login-box { background: var(--card); padding: 40px; border-radius: 30px; border: 1px solid var(--accent); width: 90%; max-width: 400px; text-align: center; }
+.login-box h1 { font-size: 26px; font-weight: 800; margin-bottom: 25px; }
+.login-box h1 span { color: var(--accent); }
+.login-box input { width: 100%; padding: 15px; border-radius: 12px; border: 1px solid var(--border); background: #000; color: #fff; margin-bottom: 15px; outline: none; text-align: center; }
+.login-btn { width: 100%; padding: 15px; background: var(--accent); border: none; border-radius: 12px; color: #000; font-weight: 800; cursor: pointer; font-size: 15px; }
+
+/* --- DASHBOARD UI --- */
+#mainUI { display: none; }
+header { padding: 20px 25px; background: rgba(5, 15, 12, 0.9); backdrop-filter: blur(20px); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 1000; }
+.header-flex { max-width: 1100px; margin: auto; display: flex; justify-content: space-between; align-items: center; }
+.list { max-width: 1100px; margin: auto; padding: 25px 20px; display: grid; gap: 20px; }
+.customer-card { background: var(--card); border-radius: 25px; padding: 22px; border: 1px solid var(--border); }
+.card-top { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 15px; }
+.bill-badge { background: rgba(16, 185, 129, 0.1); color: var(--accent); padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 800; }
+.months { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 15px 0; }
+.m-box { padding: 10px 2px; border-radius: 12px; text-align: center; cursor: pointer; background: rgba(255,255,255,0.02); border: 1px solid rgba(255,255,255,0.05); }
+.m-box.paid { background: rgba(52, 211, 153, 0.12); color: var(--paid); border-color: var(--paid); }
+.m-box.due { background: rgba(251, 113, 133, 0.06); color: var(--due); border-color: rgba(251, 113, 133, 0.2); }
+.modal { position: fixed; inset: 0; background: rgba(0,0,0,0.9); z-index: 2000; display: none; align-items: center; justify-content: center; }
+.modal-box { background: var(--card); padding: 30px; border-radius: 25px; width: 90%; max-width: 400px; border: 1px solid var(--accent); }
+@media (min-width: 768px) { .months { grid-template-columns: repeat(12, 1fr); } }
+</style>
+</head>
+<body>
+
+<div id="authContainer">
+  <div class="login-box">
+    <h1>FIVE STAR <span>WIFI</span></h1>
+    <input type="email" id="loginEmail" placeholder="Admin Email">
+    <input type="password" id="loginPass" placeholder="Password">
+    <button class="login-btn" onclick="handleLogin()">Login to Cloud</button>
+    <div id="errorMsg" style="color: var(--due); font-size: 12px; margin-top: 15px; font-weight: 600;"></div>
+  </div>
+</div>
+
+<div id="mainUI">
+  <header>
+    <div class="header-flex">
+      <div class="brand"><h2>FIVE STAR <span>WIFI</span></h2></div>
+      <div style="display: flex; gap: 15px; align-items:center;">
+        <button onclick="openPopup()" style="background:var(--accent); border:none; padding:10px; border-radius:10px; cursor:pointer;"><i class="fa fa-plus"></i></button>
+        <span onclick="auth.signOut()" style="color:var(--due); font-size:12px; cursor:pointer; font-weight:700;">Logout</span>
+      </div>
+    </div>
+  </header>
+  <div class="list" id="customerContainer"></div>
+</div>
+
+<div id="popup" class="modal">
+    <div class="modal-box">
+      <h2 style="margin-bottom:15px; text-align:center;">Customer Info</h2>
+      <input type="hidden" id="editKey">
+      <input type="text" id="name" placeholder="Customer Name">
+      <input type="text" id="phone" placeholder="Phone Number">
+      <input type="number" id="bill" placeholder="Bill Amount (৳)">
+      <div style="display:flex; gap:10px; margin-top:10px;">
+        <button onclick="saveCustomer()" style="flex:1; background:var(--accent); padding:12px; border-radius:12px; border:none; font-weight:800; cursor:pointer;">SAVE</button>
+        <button onclick="closePopup()" style="flex:1; background:#1e293b; color:#fff; padding:12px; border-radius:12px; border:none; cursor:pointer;">CANCEL</button>
+      </div>
+    </div>
+</div>
+
+<script>
+// Firebase Config from your screenshot
+const firebaseConfig = {
+  apiKey: "AIzaSyCIh_jHlmNWCQRyg3vGGdQYBmTENBUQSL0",
+  authDomain: "fsndb-c8d49.firebaseapp.com",
+  databaseURL: "https://fsndb-c8d49-default-rtdb.firebaseio.com",
+  projectId: "fsndb-c8d49",
+  storageBucket: "fsndb-c8d49.firebasestorage.app",
+  messagingSenderId: "714352612777",
+  appId: "1:714352612777:web:ae27b148f1239d1d1020b8",
+  measurementId: "G-ZTNSDSPZMM"
+};
+
+// Initialize Firebase
+if (!firebase.apps.length) {
+    firebase.initializeApp(firebaseConfig);
+}
+const auth = firebase.auth();
+const db = firebase.database();
+
+// Set Persistence to LOCAL (Saves login session)
+auth.setPersistence(firebase.auth.Auth.Persistence.LOCAL);
+
+function handleLogin() {
+  const email = document.getElementById('loginEmail').value.trim();
+  const pass = document.getElementById('loginPass').value;
+  const errorBox = document.getElementById('errorMsg');
+  
+  if(!email || !pass) { errorBox.innerText = "Enter email and password"; return; }
+  
+  errorBox.innerText = "Connecting to Cloud...";
+
+  auth.signInWithEmailAndPassword(email, pass)
+    .then(() => { errorBox.innerText = ""; })
+    .catch(err => {
+        console.error(err);
+        if(err.code === 'auth/network-request-failed') {
+            errorBox.innerText = "Network Error! Please try using Incognito Mode or check your internet.";
+        } else {
+            errorBox.innerText = "Login Failed: " + err.message;
+        }
+    });
+}
+
+auth.onAuthStateChanged(user => {
+  if (user) {
+    document.getElementById('authContainer').style.display = "none";
+    document.getElementById('mainUI').style.display = "block";
+    loadData();
+  } else {
+    document.getElementById('authContainer').style.display = "flex";
+    document.getElementById('mainUI').style.display = "none";
+  }
+});
+
+function loadData() {
+  db.ref("customers").on("value", snapshot => {
+    const data = snapshot.val() || {};
+    const container = document.getElementById('customerContainer');
+    container.innerHTML = "";
+    const months = ["jan","feb","mar","apr","may","jun","jul","aug","sep","oct","nov","dec"];
+    
+    Object.keys(data).forEach(key => {
+        const u = data[key]; let mH = "";
+        months.forEach(m => {
+            const s = u.payments ? u.payments[m] : "due";
+            mH += `<div class="m-box ${s}" onclick="togglePay('${key}','${m}','${s}')"><small>${m}</small><strong>${s==='paid'?'৳'+u.bill:'DUE'}</strong></div>`;
+        });
+        container.innerHTML += `<div class="customer-card">
+            <div class="card-top"><h3>${u.name}</h3><div style="display:flex; gap:12px; align-items:center;">
+            <i class="fa-brands fa-whatsapp" onclick="sendWP('${u.name}','${u.phone}','${u.bill}')" style="color:#25D366; font-size:24px; cursor:pointer;"></i>
+            <span class="bill-badge">৳${u.bill}</span></div></div>
+            <div style="font-size:12px; color:var(--muted); margin-bottom:15px;"><i class="fa fa-phone"></i> ${u.phone}</div>
+            <div class="months">${mH}</div>
+            <div style="display:flex; gap:20px; border-top:1px solid var(--border); padding-top:10px;">
+                <small onclick="editUser('${key}')" style="color:var(--accent); cursor:pointer; font-weight:600;">Edit</small>
+                <small onclick="deleteUser('${key}')" style="color:var(--due); cursor:pointer; font-weight:600;">Delete</small>
+            </div>
+        </div>`;
+    });
+  });
+}
+
+function sendWP(n,p,b) { 
+    const msg = `আসসালামু আলাইকুম *${n}* ভাই, আপনার Five Star WiFi বিল *৳${b}* পাওয়া গিয়েছে। ধন্যবাদ।`;
+    window.open(`https://wa.me/88${p}?text=${encodeURIComponent(msg)}`, '_blank'); 
+}
+
+function togglePay(k,m,s) { db.ref(`customers/${k}/payments/${m}`).set(s==='paid'?'due':'paid'); }
+function openPopup() { document.getElementById('popup').style.display = "flex"; }
+function closePopup() { document.getElementById('popup').style.display = "none"; document.querySelectorAll('#popup input').forEach(i => i.value = ""); document.getElementById('editKey').value = ""; }
+
+function saveCustomer() {
+  const k = document.getElementById('editKey').value || Date.now();
+  const d = { name: document.getElementById('name').value, phone: document.getElementById('phone').value, bill: document.getElementById('bill').value };
+  if(!document.getElementById('editKey').value) d.payments = {jan:"due",feb:"due",mar:"due",apr:"due",may:"due",jun:"due",jul:"due",aug:"due",sep:"due",oct:"due",nov:"due",dec:"due"};
+  db.ref("customers/"+k).update(d).then(()=>closePopup());
+}
+
+function editUser(k) {
+  db.ref("customers/"+k).once("value",s=>{
+    const u=s.val(); document.getElementById('editKey').value=k;
+    document.getElementById('name').value=u.name; document.getElementById('phone').value=u.phone;
+    document.getElementById('bill').value=u.bill; openPopup();
+  });
+}
+function deleteUser(k) { if(confirm("Are you sure?")) db.ref("customers/"+k).remove(); }
+</script>
+</body>
+  </html>
